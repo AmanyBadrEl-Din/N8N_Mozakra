@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mozakra · مذاكرة · AI study coach</title>
+<style>
+:root{--bg:#1d1b5e;--bg2:#2a2780;--ink:#1c1b3a;--paper:#faf6ec;--yellow:#f7c948;--mint:#7be0b8;--pink:#ff8fa3;--lilac:#b7a8ff;--text:#fff;--muted:#cfcdf5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,"Segoe UI",Arial,sans-serif;line-height:1.5}
+.wrap{max-width:900px;margin:0 auto;padding:0 18px}
+nav{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 0}
+nav b{font-size:20px}nav a{color:var(--muted);text-decoration:none;margin-left:14px;font-size:14px}
+.badge{display:inline-block;padding:4px 12px;border-radius:999px;font-size:13px;background:#3a3790}
+.badge.on{background:#1f6b50}.badge.off{background:#7a2d3a}
+.hero{padding:40px 0 20px}.hero h1{font-size:52px;margin:6px 0}.hero h1 span{color:var(--yellow)}
+.tag{color:var(--yellow);font-size:13px;letter-spacing:.1em;text-transform:uppercase}
+h2{font-size:30px;margin:6px 0}section{padding:34px 0;border-top:1px solid #3a3790}
+.card{background:var(--paper);color:var(--ink);border-radius:16px;padding:18px;box-shadow:0 4px 0 #14124a}
+.dark{background:var(--bg2);border-radius:16px;padding:18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:700px){.grid{grid-template-columns:1fr}.hero h1{font-size:38px}}
+button,.btn{background:var(--yellow);color:var(--ink);border:0;border-radius:10px;padding:11px 18px;font-weight:700;font-size:15px;cursor:pointer;text-decoration:none;display:inline-block}
+button:disabled{opacity:.5;cursor:not-allowed}
+.step{display:flex;justify-content:space-between;padding:9px 12px;border-radius:10px;background:#34318f;margin:6px 0;font-size:14px}
+.step.done{background:#1f6b50}.step.work{background:#6b5a1f}
+.boxes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.bx{border-radius:12px;padding:8px;min-height:90px;color:var(--ink);font-size:12px;text-align:center}
+.bx b{display:block;font-size:20px}.chip{display:inline-block;background:#1c1b3a;color:#fff;border-radius:6px;padding:1px 5px;margin:2px;font-size:11px}
+.stats{display:flex;gap:22px;flex-wrap:wrap;margin:10px 0}.stats div b{font-size:28px;display:block}
+canvas{width:100%;height:150px;background:#23206f;border-radius:10px}
+ul{padding-left:20px}a{color:var(--yellow)}.muted{color:var(--muted);font-size:14px}
+input[type=range]{width:160px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><b>Mozakra <span style="color:var(--yellow)">مذاكرة</span></b>
+<div><a href="#teacher">Lecture → pack</a><a href="#student">Daily quiz</a><a href="#memory">Memory machine</a><a href="#checker">Checker</a><a href="#files">Workflows</a>
+<span class="badge" id="status">Checking…</span></div></nav>
+
+<div class="hero">
+<div class="tag">OMNA · n8n automation · no chat bot, no Meta</div>
+<h1>Mozakra <span>مذاكرة</span></h1>
+<p style="max-width:560px;font-size:18px">Drop a <b>lecture PDF</b>. Get a study pack, a question bank, and a <b>daily 5-minute quiz for every student</b> that brings back exactly what each one keeps forgetting.</p>
+<p><a class="btn" href="#teacher">Turn a lecture into a quiz</a></p>
+<p style="color:var(--mint)">AI writes. Code checks. Memory sticks.</p>
+</div>
+
+<section id="teacher">
+<div class="tag">01 · the teacher side</div>
+<h2>Drop a lecture. Watch it become a quiz.</h2>
+<p class="muted">This talks to the real n8n: it saves your PDF in Google Drive, Gemini writes the pack, and code throws out every weak question before anything is saved.</p>
+<div class="grid">
+ <div class="dark">
+  <p><b>Upload a PDF</b> (text PDF, max 3 MB)</p>
+  <input type="file" id="file" accept="application/pdf"><br><br>
+  <button id="send" disabled>Upload and build</button>
+  <p class="muted" id="upmsg">Your PDF goes to this project’s n8n and Google Gemini. Only the study pack is kept.</p>
+ </div>
+ <div class="dark" id="steps">
+  <div class="step" data-s="0"><span>Google Drive Trigger</span><span>waiting</span></div>
+  <div class="step" data-s="1"><span>Extract from File</span><span>waiting</span></div>
+  <div class="step" data-s="2"><span>Gemini 2.5 Flash</span><span>waiting</span></div>
+  <div class="step" data-s="3"><span>Check Questions · Code</span><span>waiting</span></div>
+  <div class="step" data-s="4"><span>Google Docs + Sheets</span><span>waiting</span></div>
+  <div class="step" data-s="5"><span>Gmail to the teacher</span><span>waiting</span></div>
+ </div>
+</div>
+<div class="card" id="pack" style="margin-top:16px">
+ <h3 style="margin-top:0">Latest study pack</h3>
+ <p id="packTitle">Loading…</p><ul id="packSummary"></ul>
+ <p id="packMeta" class="muted" style="color:#555"></p>
+</div>
+</section>
+
+<section id="student">
+<div class="tag">02 · the student side</div>
+<h2>Today’s 5-minute review</h2>
+<div class="grid">
+ <div class="dark"><ol>
+  <li>Every morning at 7:00 each student gets an email with a private link.</li>
+  <li>The link opens a quiz of their own 5 due questions, wrong answers first.</li>
+  <li>After submitting, they see the score and an explanation for every question.</li>
+  <li>Every answer moves its card to a new box, so it comes back sooner or later.</li>
+ </ol><p class="muted">A quiz link has a secret token and can only be finished once.</p></div>
+ <div class="dark"><b>The weekly report (Friday 16:00)</b>
+  <ul><li>Quizzes done and score per student</li><li>Weakest topics</li><li>Hardest questions</li></ul>
+  <b>Errors</b><ul><li>Every failure is saved in the Errors tab and emailed to the teacher</li></ul></div>
+</div>
+</section>
+
+<section id="memory">
+<div class="tag">03 · why it works</div>
+<h2>The memory machine</h2>
+<p class="muted">Mozakra uses Leitner boxes. A right answer moves a card up one box, so it comes back later. A wrong answer sends it back to Box 1. <b>This is a simulation</b> of one student using the same rules.</p>
+<div class="grid">
+ <div class="dark">
+  <button id="play">▶ Play 30 days</button> <button id="step" style="background:#4b48a8;color:#fff">+1 day</button> <button id="reset" style="background:#4b48a8;color:#fff">Reset</button>
+  <p>How good is the student? <b id="skillv">65%</b> <input type="range" id="skill" min="20" max="95" value="65"></p>
+  <div class="boxes" id="boxes"></div>
+ </div>
+ <div class="dark">
+  <div class="stats"><div><b id="sDay">0</b>of review</div><div><b id="sMas">0/12</b>cards in box 3–4</div><div><b id="sAns">0</b>questions answered</div></div>
+  <canvas id="cv" width="420" height="150"></canvas>
+  <p class="muted" id="sNote">Day 0: 12 new cards in Box 1. Press play.</p>
+ </div>
+</div>
+</section>
+
+<section id="checker">
+<div class="tag">04 · AI writes, code checks</div>
+<h2>The checker</h2>
+<div class="grid">
+ <div class="dark"><b>A question is dropped if…</b><ul><li>it has fewer than 4 different options</li><li>the answer is not A, B, C or D</li><li>it uses “all / none of the above”</li><li>it is a repeat or has no explanation</li></ul></div>
+ <div class="dark"><b>Then…</b><ul><li>fewer than 8 good questions → the lecture is rejected and the teacher gets an error email</li><li>a scanned PDF with no text → rejected the same way</li><li>only checked questions reach the bank and the daily quizzes</li></ul></div>
+</div>
+</section>
+
+<section id="files">
+<div class="tag">05 · download</div>
+<h2>Workflows</h2>
+<ul>
+ <li><a href="workflows/mozakra-1-teacher.json" download>mozakra-1-teacher.json</a> · lecture pack, website upload, Friday report, error handler</li>
+ <li><a href="workflows/mozakra-2-student.json" download>mozakra-2-student.json</a> · 7:00 emails, quiz page, grading</li>
+</ul>
+<p class="muted">Built with n8n, Google Drive, Docs, Sheets, Gmail and Gemini.</p>
+</section>
+</div>
+
+<script>
+// ---- Fill this in with your own addresses (no slash at the end of n8nBase)
+const CONFIG = {
+  n8nBase: "https://bullion-unmade-blatantly.ngrok-free.dev",
+  uploadPath: "/webhook/mozakra-upload",
+  latestPath: "/webhook/mozakra-latest"
+};
+const $ = s => document.querySelector(s);
+const H = { "ngrok-skip-browser-warning": "1" };
+
+function setStatus(on) {
+  $("#status").textContent = on ? "Live · connected to n8n" : "Offline, please try again later";
+  $("#status").className = "badge " + (on ? "on" : "off");
+  $("#send").disabled = !on || !$("#file").files.length;
+  $("#send").dataset.online = on ? "1" : "0";
+}
+async function getLatest() {
+  const r = await fetch(CONFIG.n8nBase + CONFIG.latestPath, { headers: H });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+function showPack(d) {
+  const l = d && d.latest;
+  $("#packSummary").replaceChildren();
+  if (!l) { $("#packTitle").textContent = "No lecture yet. Upload one above."; $("#packMeta").textContent = ""; return; }
+  $("#packTitle").textContent = l.title;
+  String(l.summary || "").split(" • ").filter(Boolean).forEach(t => { const li = document.createElement("li"); li.textContent = t; $("#packSummary").append(li); });
+  $("#packMeta").textContent = "Made by the real workflow · " + l.questions_kept + " checked questions · " + l.created_at;
+}
+async function refresh() {
+  try { const d = await getLatest(); setStatus(true); showPack(d); return d; }
+  catch (e) { setStatus(false); $("#packTitle").textContent = "The system is offline right now."; return null; }
+}
+function steps(state, label) {
+  document.querySelectorAll(".step").forEach(el => {
+    el.className = "step " + state;
+    el.lastElementChild.textContent = label;
+  });
+}
+$("#file").onchange = () => { $("#send").disabled = $("#send").dataset.online !== "1" || !$("#file").files.length; };
+$("#send").onclick = async () => {
+  const f = $("#file").files[0];
+  if (!f) return;
+  if (f.size > 3 * 1024 * 1024) { $("#upmsg").textContent = "The file is bigger than 3 MB."; return; }
+  $("#send").disabled = true; steps("work", "working…"); $("#upmsg").textContent = "Uploading…";
+  const fd = new FormData(); fd.append("file", f);
+  try {
+    const r = await fetch(CONFIG.n8nBase + CONFIG.uploadPath, { method: "POST", headers: H, body: fd });
+    const j = await r.json();
+    if (!r.ok || !j.ok) throw new Error(j.error || ("HTTP " + r.status));
+    $("#upmsg").textContent = "Uploaded. n8n checks the Drive folder every minute, then Gemini writes the pack (about 1–3 minutes).";
+    for (let i = 0; i < 40; i++) {
+      await new Promise(res => setTimeout(res, 6000));
+      const d = await getLatest().catch(() => null);
+      if (d && d.latest && d.latest.file_name === j.file_name) {
+        steps("done", "✓ done"); showPack(d);
+        $("#upmsg").textContent = "Done. " + d.latest.questions_kept + " questions kept. The teacher got an email.";
+        return;
+      }
+    }
+    steps("", "waiting");
+    $("#upmsg").textContent = "Still working or rejected by the checker. The teacher gets an error email if it failed.";
+  } catch (e) {
+    steps("", "waiting"); $("#upmsg").textContent = "Upload failed: " + e.message;
+  } finally { $("#send").disabled = false; }
+};
+refresh();
+
+// ---- Memory machine (simulation, same Leitner rules as the workflow)
+const INT = { 1: 1, 2: 3, 3: 7, 4: 14 }, COLORS = ["#ff8fa3", "#f7c948", "#7be0b8", "#b7a8ff"];
+let day, cards, hist, ans, timer = null;
+function reset() {
+  clearInterval(timer); timer = null; $("#play").textContent = "▶ Play 30 days";
+  day = 0; ans = 0; hist = [{ m: 0, q: 0 }];
+  cards = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, box: 1, due: 0 })); draw("Day 0: 12 new cards in Box 1. Press play.");
+}
+function stepDay() {
+  if (day >= 30) { clearInterval(timer); timer = null; $("#play").textContent = "▶ Play 30 days"; return; }
+  day++;
+  const due = cards.filter(c => c.due <= day).sort((a, b) => a.box - b.box).slice(0, 5);
+  const p = +$("#skill").value / 100; let right = 0;
+  due.forEach(c => { const ok = Math.random() < p; if (ok) { c.box = Math.min(4, c.box + 1); right++; } else c.box = 1; c.due = day + INT[c.box]; });
+  ans += due.length; hist.push({ m: cards.filter(c => c.box >= 3).length, q: due.length });
+  draw("Day " + day + ": quiz of " + due.length + " · " + right + " right, " + (due.length - right) + " wrong.");
+}
+function draw(note) {
+  $("#sDay").textContent = day; $("#sAns").textContent = ans;
+  $("#sMas").textContent = cards.filter(c => c.box >= 3).length + "/12"; $("#sNote").textContent = note;
+  const bx = $("#boxes"); bx.replaceChildren();
+  [1, 2, 3, 4].forEach(n => {
+    const d = document.createElement("div"); d.className = "bx"; d.style.background = COLORS[n - 1];
+    const b = document.createElement("b"); b.textContent = n; d.append(b, document.createTextNode(n === 1 ? "every day" : "in " + INT[n] + " days"), document.createElement("br"));
+    cards.filter(c => c.box === n).forEach(c => { const s = document.createElement("span"); s.className = "chip"; s.textContent = "Q" + c.id; d.append(s); });
+    bx.append(d);
+  });
+  const cv = $("#cv"), g = cv.getContext("2d"), W = cv.width, Hh = cv.height; g.clearRect(0, 0, W, Hh);
+  hist.forEach((h, i) => { const x = 10 + i * (W - 20) / 30; g.fillStyle = "rgba(255,143,163,.6)"; g.fillRect(x, Hh - 10 - h.q * 14, 6, h.q * 14); });
+  g.strokeStyle = "#7be0b8"; g.lineWidth = 2; g.beginPath();
+  hist.forEach((h, i) => { const x = 13 + i * (W - 20) / 30, y = Hh - 10 - h.m * 10; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+}
+$("#play").onclick = () => { if (timer) { clearInterval(timer); timer = null; $("#play").textContent = "▶ Play 30 days"; return; } if (day >= 30) reset(); $("#play").textContent = "⏸ Pause"; timer = setInterval(stepDay, 350); };
+$("#step").onclick = stepDay; $("#reset").onclick = reset;
+$("#skill").oninput = () => { $("#skillv").textContent = $("#skill").value + "%"; };
+reset();
+</script>
+</body>
+</html>
