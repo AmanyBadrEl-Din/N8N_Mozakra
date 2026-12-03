@@ -1,0 +1,1041 @@
+{
+  "name": "Mozakra 2 · Student (daily quiz, form, grading)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "67e149df-96ca-4a62-8c6a-b17a05aedec6",
+      "name": "Every Day 7:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a532074c-57ae-48cc-867e-e0e3356364f9",
+      "name": "Run Daily Now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Settings",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "3e4b24e8-c4be-4e6b-b568-78cdfecf7ab7",
+      "name": "Daily Settings",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        230,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Students",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "9201e039-99f6-4519-8adc-dd97dedee96e",
+      "name": "Daily Students",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Cards",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "ee9e674f-acd9-424d-93a2-1a632be8176e",
+      "name": "Daily Cards",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        690,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Questions",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "87995430-ccfc-4163-bc0f-1b99aa480247",
+      "name": "Daily Questions",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        920,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Quizzes",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "4d4542a0-9672-4f21-805e-13e11fa1ead5",
+      "name": "Daily Quizzes",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1150,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Each student gets their own 5 due cards. Wrong answers first, then lower boxes, then oldest.\nconst TZ = 'Africa/Cairo';\nconst rows = n => $(n).all().map(i => i.json);\nconst st = Object.fromEntries(rows('Daily Settings').filter(r => r.key).map(r => [String(r.key).trim(), String(r.value).trim()]));\nconst base = (st.quiz_base_url || '').replace(/\\/+$/, '');\nif (!/^https:\\/\\//.test(base)) throw new Error('Settings tab: quiz_base_url must be your public https address');\nconst PER = Math.max(1, parseInt(st.questions_per_quiz, 10) || 5);\nconst now = $now.setZone(TZ);\nconst today = now.toFormat('yyyy-MM-dd'), stamp = now.toFormat('yyMMdd');\nconst qIds = new Set(rows('Daily Questions').filter(r => r.question_id).map(r => String(r.question_id)));\nconst cards = rows('Daily Cards').filter(r => r.card_id && qIds.has(String(r.question_id)));\nconst already = new Set(rows('Daily Quizzes').filter(r => r.quiz_id).map(r => String(r.quiz_id)));\nconst out = [];\nfor (const s of rows('Daily Students')) {\n  if (!s.student_id || !/^(yes|true|1|y)$/i.test(String(s.active).trim())) continue;\n  if (!/^\\S+@\\S+\\.\\S+$/.test(String(s.email || '').trim())) continue;\n  const quiz_id = 'Z-' + stamp + '-' + String(s.student_id).trim();\n  if (already.has(quiz_id)) continue;                       // never send twice in a day\n  const due = cards.filter(c => String(c.student_id) === String(s.student_id) && String(c.next_review).slice(0, 10) <= today);\n  if (!due.length) continue;\n  due.sort((a, b) => (b.last_result === 'wrong') - (a.last_result === 'wrong') || Number(a.box) - Number(b.box) || String(a.next_review).localeCompare(String(b.next_review)));\n  const pick = due.slice(0, PER).map(c => String(c.question_id));\n  const token = Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6);\n  out.push({ json: { quiz_id, student_id: String(s.student_id), name: s.name || 'there', email: String(s.email).trim(), token,\n    question_ids: JSON.stringify(pick), n: pick.length, due: due.length, created_at: now.toFormat('yyyy-MM-dd HH:mm'),\n    link: base + '/webhook/mozakra-quiz?quiz=' + quiz_id + '&t=' + token } });\n}\nreturn out;\n"
+      },
+      "id": "5a8ed63c-6431-4ace-8b20-ea1486f87b5f",
+      "name": "Plan Quizzes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn $input.all().map(i => ({ json: { quiz_id: i.json.quiz_id, student_id: i.json.student_id, token: i.json.token,\n  question_ids: i.json.question_ids, created_at: i.json.created_at, status: 'sent', score: '', completed_at: '' } }));\n"
+      },
+      "id": "46bb1b6c-c1bf-4683-80ce-80e5e7b693e0",
+      "name": "Quiz Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1610,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Quizzes",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": []
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "useAppend": true
+        }
+      },
+      "id": "975256c1-0308-430c-81ec-0e70ddc5eaf4",
+      "name": "Save Quiz",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1840,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');\n\nreturn $('Plan Quizzes').all().map(i => { const q = i.json; return { json: {\n  to: q.email, subject: '🧠 Your 5-minute review · ' + q.n + ' question' + (q.n === 1 ? '' : 's'),\n  html: `<div style=\"font-family:Arial,sans-serif;max-width:520px\">\n<p>Hi ${esc(q.name)} 👋</p>\n<p>You have <b>${q.due}</b> question${q.due === 1 ? '' : 's'} due for review. Here are today’s ${q.n}, picked for you.</p>\n<p><a href=\"${esc(q.link)}\" style=\"background:#f7c948;color:#1c1b3a;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold\">Start today’s review</a></p>\n<p style=\"color:#777;font-size:13px\">Questions you miss come back tomorrow. The ones you know come back in 3, 7 and 14 days. This link is only for you.</p></div>` } }; });\n"
+      },
+      "id": "0d4b9d3e-eb7c-49e0-a193-4784143178a6",
+      "name": "Quiz Emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2070,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "de8f740c-d044-4fe2-9f88-a4fcaacb2654",
+      "name": "Send Quiz Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2300,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Mozakra Gmail"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "mozakra-quiz",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c12d4cd5-3fbb-4aa0-b7e5-9156266fe32c",
+      "name": "Quiz Hook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        510
+      ],
+      "webhookId": "b0092db4-4638-41e4-b80b-b368cd87a198"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Quizzes",
+          "mode": "name"
+        },
+        "options": {},
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "quiz_id",
+              "lookupValue": "={{ $json.query.quiz }}"
+            }
+          ]
+        }
+      },
+      "id": "2d2ca835-b6e4-42d9-a3f6-c767a1edce24",
+      "name": "Find Quiz",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        230,
+        510
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Questions",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "c6414e53-231b-47d4-8e89-6cf88bf0d161",
+      "name": "Quiz Questions",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        510
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');\nconst page = (title, sub, body) => `<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>${esc(title)}</title><style>body{margin:0;padding:24px 14px;background:#1d1b5e;color:#fff;font-family:system-ui,Segoe UI,Arial,sans-serif;text-align:center}h1{margin:8px 0 0;font-size:28px}.sub{color:#f7c948;margin:4px 0 20px}.card{background:#faf6ec;color:#1c1b3a;border-radius:16px;padding:16px;margin:14px auto;max-width:520px;text-align:left;box-shadow:0 4px 0 #2a2780}.center{text-align:center}.topic{font-size:11px;letter-spacing:.08em;color:#5b4bd6;font-weight:700;text-transform:uppercase}label{display:block;border:1px solid #e4dfd0;background:#fff;border-radius:10px;padding:10px;margin:8px 0;cursor:pointer}input[type=radio]{margin-right:8px}button{display:block;width:100%;max-width:520px;margin:16px auto;padding:14px;border:0;border-radius:12px;background:#f7c948;color:#1c1b3a;font-weight:700;font-size:16px;cursor:pointer}.ok{border-left:6px solid #2fbf71}.no{border-left:6px solid #e5484d}.small{font-size:12px;color:#555}.big{font-size:40px;font-weight:800;text-align:center}</style></head><body><h1>Mozakra · مذاكرة</h1><p class=\"sub\">${esc(sub)}</p>${body}</body></html>`;\n\nconst q = $('Quiz Hook').first().json.query || {};\nconst row = $('Find Quiz').all().map(i => i.json).find(r => r.quiz_id && String(r.quiz_id) === String(q.quiz || ''));\nconst bad = m => [{ json: { html: page('Quiz not available', 'Quiz not available', `<div class=\"card center\">${esc(m)}</div>`) } }];\nif (!row || !q.t || String(row.token) !== String(q.t)) return bad('This quiz link is not valid. Please use the link from your email.');\nlet ids = []; try { ids = JSON.parse(row.question_ids); } catch (e) { ids = []; }\nif (row.status === 'done') return bad('You already finished this quiz: ' + row.score + ' / ' + ids.length + '. See you tomorrow!');\nconst bank = Object.fromEntries($('Quiz Questions').all().map(i => i.json).filter(r => r.question_id).map(r => [String(r.question_id), r]));\nconst qs = ids.map(id => bank[id]).filter(Boolean);\nif (!qs.length) return bad('This quiz has no questions. Please tell your teacher.');\nconst cards = qs.map((x, i) => `<div class=\"card\"><div class=\"topic\">${esc(x.topic)}</div><p><b>${i + 1}. ${esc(x.question)}</b></p>` +\n  ['A', 'B', 'C', 'D'].map((L, k) => `<label><input type=\"radio\" name=\"${esc(x.question_id)}\" value=\"${L}\"${k === 0 ? ' required' : ''}><b>${L})</b> ${esc(x['option_' + L.toLowerCase()])}</label>`).join('') + '</div>').join('');\nconst body = `<form method=\"POST\" action=\"/webhook/mozakra-submit\"><input type=\"hidden\" name=\"quiz\" value=\"${esc(row.quiz_id)}\"><input type=\"hidden\" name=\"t\" value=\"${esc(row.token)}\">${cards}<button type=\"submit\">Submit answers</button></form>`;\nreturn [{ json: { html: page('Today’s 5-minute review', 'Today’s 5-minute review', body) } }];\n"
+      },
+      "id": "46b70e6a-e931-4bc6-9a12-ea15cc625a91",
+      "name": "Quiz Page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        690,
+        510
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "524a914b-3819-4787-b030-e81a0a51582b",
+      "name": "Send Quiz Page",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        510
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mozakra-submit",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "22c2c2bd-c714-4ced-99c0-3bbef8364406",
+      "name": "Submit Hook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        850
+      ],
+      "webhookId": "dbb5dca2-88ae-4442-b4dd-ce8f144053e0"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Quizzes",
+          "mode": "name"
+        },
+        "options": {},
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "quiz_id",
+              "lookupValue": "={{ $json.body.quiz }}"
+            }
+          ]
+        }
+      },
+      "id": "b7e1c0f5-82d3-46a2-9721-393cf61b2c55",
+      "name": "Find Quiz Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        230,
+        850
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Questions",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "739cf41b-b97b-47bb-bcce-baf2d0a357fe",
+      "name": "Grade Questions",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        850
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Cards",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "878ef918-fc90-4b96-8b11-4115420e8768",
+      "name": "Grade Cards",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        690,
+        850
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');\nconst page = (title, sub, body) => `<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>${esc(title)}</title><style>body{margin:0;padding:24px 14px;background:#1d1b5e;color:#fff;font-family:system-ui,Segoe UI,Arial,sans-serif;text-align:center}h1{margin:8px 0 0;font-size:28px}.sub{color:#f7c948;margin:4px 0 20px}.card{background:#faf6ec;color:#1c1b3a;border-radius:16px;padding:16px;margin:14px auto;max-width:520px;text-align:left;box-shadow:0 4px 0 #2a2780}.center{text-align:center}.topic{font-size:11px;letter-spacing:.08em;color:#5b4bd6;font-weight:700;text-transform:uppercase}label{display:block;border:1px solid #e4dfd0;background:#fff;border-radius:10px;padding:10px;margin:8px 0;cursor:pointer}input[type=radio]{margin-right:8px}button{display:block;width:100%;max-width:520px;margin:16px auto;padding:14px;border:0;border-radius:12px;background:#f7c948;color:#1c1b3a;font-weight:700;font-size:16px;cursor:pointer}.ok{border-left:6px solid #2fbf71}.no{border-left:6px solid #e5484d}.small{font-size:12px;color:#555}.big{font-size:40px;font-weight:800;text-align:center}</style></head><body><h1>Mozakra · مذاكرة</h1><p class=\"sub\">${esc(sub)}</p>${body}</body></html>`;\n\n// The answer key stays on the server. This code scores and moves every card between boxes.\nconst TZ = 'Africa/Cairo';\nconst b = $('Submit Hook').first().json.body || {};\nconst bad = m => [{ json: { ok: false, html: page('Quiz not available', 'Quiz not available', `<div class=\"card center\">${esc(m)}</div>`) } }];\nconst row = $('Find Quiz Row').all().map(i => i.json).find(r => r.quiz_id && String(r.quiz_id) === String(b.quiz || ''));\nif (!row || !b.t || String(row.token) !== String(b.t)) return bad('This quiz link is not valid.');\nlet ids = []; try { ids = JSON.parse(row.question_ids); } catch (e) { ids = []; }\nif (row.status === 'done') return bad('You already finished this quiz: ' + row.score + ' / ' + ids.length + '. See you tomorrow!');\nconst bank = Object.fromEntries($('Grade Questions').all().map(i => i.json).filter(r => r.question_id).map(r => [String(r.question_id), r]));\nconst cardMap = new Map($('Grade Cards').all().map(i => i.json).filter(r => r.card_id).map(r => [String(r.card_id), r]));\nconst qs = ids.map(id => bank[id]).filter(Boolean);\nif (!qs.length) return bad('This quiz has no questions.');\nconst INT = { 1: 1, 2: 3, 3: 7, 4: 14 };\nconst now = $now.setZone(TZ);\nlet score = 0; const cardRows = [], blocks = [];\nqs.forEach((x, i) => {\n  const pick = String(b[x.question_id] || '').toUpperCase().slice(0, 1);\n  const right = pick === String(x.answer).trim().toUpperCase();\n  const cid = row.student_id + '|' + x.question_id;\n  const c = cardMap.get(cid) || {};\n  const box0 = Math.min(4, Math.max(1, parseInt(c.box, 10) || 1));\n  const box1 = right ? Math.min(4, box0 + 1) : 1;\n  const days = INT[box1];\n  if (right) score++;\n  cardRows.push({ card_id: cid, student_id: String(row.student_id), question_id: x.question_id, box: box1,\n    next_review: now.plus({ days }).toFormat('yyyy-MM-dd'), times_right: (Number(c.times_right) || 0) + (right ? 1 : 0),\n    times_wrong: (Number(c.times_wrong) || 0) + (right ? 0 : 1), last_result: right ? 'right' : 'wrong', updated_at: now.toFormat('yyyy-MM-dd HH:mm') });\n  const ans = String(x.answer).trim().toUpperCase();\n  blocks.push(`<div class=\"card ${right ? 'ok' : 'no'}\"><b>${right ? '✅' : '❌'} ${i + 1}. ${esc(x.question)}</b>` +\n    (right ? '' : `<br>Answer: <b>${ans}) ${esc(x['option_' + ans.toLowerCase()])}</b>`) +\n    `<br>${esc(x.explanation)}<br><span class=\"small\">${right ? 'Moves up to Box ' + box1 + ', back in ' + days + ' days.' : 'Back to Box 1: you will see it again tomorrow.'}</span></div>`);\n});\nconst title = score === qs.length ? 'Perfect! 🎉' : score >= qs.length / 2 ? 'Nice work 👏' : 'Keep going 💪';\nconst html = page(title, title, `<div class=\"card\"><div class=\"big\">${score} / ${qs.length}</div></div>${blocks.join('')}<div class=\"card center\">Wrong answers come back tomorrow; right ones come back later. See you tomorrow at 7:00!</div>`);\nconst quizRow = { quiz_id: row.quiz_id, student_id: String(row.student_id), token: row.token, question_ids: row.question_ids,\n  created_at: row.created_at, status: 'done', score, completed_at: now.toFormat('yyyy-MM-dd HH:mm') };\nreturn [{ json: { ok: true, html, cardRows, quizRow } }];\n"
+      },
+      "id": "6d689c43-89d8-4335-97fa-fdf4fc8c97fa",
+      "name": "Grade",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        850
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "5fb5678a-5d0d-441f-8f3f-2bb6b962fed0",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e4247b04-4f04-43d1-a650-0717f82a82e3",
+      "name": "Graded OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1150,
+        850
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Grade').first().json.cardRows.map(r => ({ json: r }));"
+      },
+      "id": "b4c9ee45-4bb3-47e9-816d-8e6520791deb",
+      "name": "Split Cards",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        850
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Cards",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "card_id"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "cfebfb1d-e6ce-4bac-9423-5d8eee5124d5",
+      "name": "Save Cards",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1610,
+        850
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: $('Grade').first().json.quizRow }];"
+      },
+      "id": "f9b7d697-097a-46cc-ae35-23297077fd0b",
+      "name": "Quiz Result Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        850
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Quizzes",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "quiz_id"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "41ef9aae-bb91-4a73-a0a0-8cf7ad2cfd78",
+      "name": "Save Quiz Result",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2070,
+        850
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Grade').first().json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "09af90f8-f8c4-405d-9b03-5b28bffee12f",
+      "name": "Send Result Page",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2300,
+        850
+      ]
+    }
+  ],
+  "connections": {
+    "Every Day 7:00": {
+      "main": [
+        [
+          {
+            "node": "Daily Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Settings": {
+      "main": [
+        [
+          {
+            "node": "Daily Students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Students": {
+      "main": [
+        [
+          {
+            "node": "Daily Cards",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Cards": {
+      "main": [
+        [
+          {
+            "node": "Daily Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Questions": {
+      "main": [
+        [
+          {
+            "node": "Daily Quizzes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Quizzes": {
+      "main": [
+        [
+          {
+            "node": "Plan Quizzes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Quizzes": {
+      "main": [
+        [
+          {
+            "node": "Quiz Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quiz Row": {
+      "main": [
+        [
+          {
+            "node": "Save Quiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Quiz": {
+      "main": [
+        [
+          {
+            "node": "Quiz Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quiz Emails": {
+      "main": [
+        [
+          {
+            "node": "Send Quiz Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Daily Now": {
+      "main": [
+        [
+          {
+            "node": "Daily Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quiz Hook": {
+      "main": [
+        [
+          {
+            "node": "Find Quiz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Quiz": {
+      "main": [
+        [
+          {
+            "node": "Quiz Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quiz Questions": {
+      "main": [
+        [
+          {
+            "node": "Quiz Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quiz Page": {
+      "main": [
+        [
+          {
+            "node": "Send Quiz Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit Hook": {
+      "main": [
+        [
+          {
+            "node": "Find Quiz Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Quiz Row": {
+      "main": [
+        [
+          {
+            "node": "Grade Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Grade Questions": {
+      "main": [
+        [
+          {
+            "node": "Grade Cards",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Grade Cards": {
+      "main": [
+        [
+          {
+            "node": "Grade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Grade": {
+      "main": [
+        [
+          {
+            "node": "Graded OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Graded OK?": {
+      "main": [
+        [
+          {
+            "node": "Split Cards",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Result Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Cards": {
+      "main": [
+        [
+          {
+            "node": "Save Cards",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Cards": {
+      "main": [
+        [
+          {
+            "node": "Quiz Result Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quiz Result Row": {
+      "main": [
+        [
+          {
+            "node": "Save Quiz Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Quiz Result": {
+      "main": [
+        [
+          {
+            "node": "Send Result Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo"
+  },
+  "pinData": {}
+}

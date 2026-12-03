@@ -1,0 +1,1531 @@
+{
+  "name": "Mozakra 1 · Teacher (lecture to pack, report, errors)",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "YOUR_LECTURES_FOLDER_ID",
+          "mode": "id"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "id": "0c40af72-890c-4455-a8db-058729177388",
+      "name": "Drive Trigger",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Drive"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Only real PDFs go on. Anything else is skipped quietly.\nconst f = $input.first().json;\nconst ok = /pdf/i.test(f.mimeType || '') || /\\.pdf$/i.test(f.name || '');\nif (!ok) return [];\nreturn [{ json: { file_id: f.id, file_name: f.name } }];\n"
+      },
+      "id": "ebd8d376-f54d-4c75-b897-e04ded1c6826",
+      "name": "Check File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        230,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.file_id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "de5709ca-e392-40b3-a5c8-f8ef27b6a60d",
+      "name": "Download PDF",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        460,
+        0
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Drive"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "id": "1c1af68e-8cf3-4ea7-8400-7bd6ccec7660",
+      "name": "Extract Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        690,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst f = $('Check File').first().json;\nconst text = String($json.text || '').replace(/[ \\t]+\\n/g, '\\n').trim();\nif (text.length < 300) throw new Error('Not enough text in \"' + f.file_name + '\" (' + text.length + ' characters). Scanned PDF? Upload a text PDF.');\nconst prompt = [\n  'You are a university teaching assistant. Read the LECTURE TEXT and return ONLY one JSON object, nothing else:',\n  '{\"title\":\"short lecture title\",\"summary\":[\"5 to 7 short bullet sentences\"],\"terms\":[{\"term\":\"\",\"definition\":\"one sentence\"}],\"questions\":[{\"topic\":\"2-4 words\",\"question\":\"\",\"option_a\":\"\",\"option_b\":\"\",\"option_c\":\"\",\"option_d\":\"\",\"answer\":\"A|B|C|D\",\"explanation\":\"one or two sentences\"}]}',\n  'Rules: exactly 14 questions. Each has 4 clearly different options and exactly one correct answer. Spread the correct letter across A, B, C and D. Never use \"all of the above\", \"none of the above\" or \"both\". No two questions about the same fact. Use only facts that are in the lecture. Write in the language of the lecture. Give 6 to 10 key terms.',\n  'LECTURE TEXT:',\n  text.slice(0, 20000)\n].join('\\n');\nreturn [{ json: { prompt, file_id: f.file_id, file_name: f.file_name, chars: text.length } }];\n"
+      },
+      "id": "4cb8242b-59d3-4c0b-903f-48b089bd3b76",
+      "name": "Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: $json.prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.3 } }) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "fe77a33b-5a26-4de3-ac91-221d1dfe37cb",
+      "name": "Gemini Study Pack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1150,
+        0
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "",
+          "name": "Mozakra Gemini"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 4000
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// The AI writes. This code checks. Bad questions never reach the bank.\nconst src = $('Build Prompt').first().json;\nlet ai = null;\ntry { ai = JSON.parse(($json.candidates?.[0]?.content?.parts || []).map(p => p.text).join('')); } catch (e) { ai = null; }\nif (!ai || !Array.isArray(ai.questions)) throw new Error('Gemini did not return usable JSON for \"' + src.file_name + '\". Check the API key, the quota or the PDF text.');\nconst clean = s => String(s ?? '').replace(/\\s+/g, ' ').trim();\nconst BAD = /(all|none|both) of the (above|these)/i;\nconst seen = new Set(), kept = [], dropped = [];\nfor (const q of ai.questions) {\n  const opts = ['a','b','c','d'].map(k => clean(q['option_' + k]));\n  const ans = clean(q.answer).toUpperCase().slice(0, 1);\n  const text = clean(q.question);\n  let why = '';\n  if (text.length < 15) why = 'question too short';\n  else if (opts.some(o => !o)) why = 'missing option';\n  else if (new Set(opts.map(o => o.toLowerCase())).size < 4) why = 'options not different';\n  else if (opts.some(o => BAD.test(o))) why = 'all/none of the above';\n  else if (!ans || !'ABCD'.includes(ans)) why = 'answer is not A-D';\n  else if (!clean(q.explanation)) why = 'no explanation';\n  else if (seen.has(text.toLowerCase())) why = 'duplicate question';\n  if (why) { dropped.push(why); continue; }\n  seen.add(text.toLowerCase());\n  kept.push({ topic: clean(q.topic) || 'General', question: text, option_a: opts[0], option_b: opts[1], option_c: opts[2], option_d: opts[3], answer: ans, explanation: clean(q.explanation) });\n}\nif (kept.length < 8) throw new Error('Only ' + kept.length + ' valid questions for \"' + src.file_name + '\" (need 8). Dropped: ' + (dropped.join('; ') || 'none'));\nconst title = clean(ai.title) || src.file_name.replace(/\\.pdf$/i, '');\nconst letters = (title.replace(/[^A-Za-z]/g, '').toUpperCase() + 'XXX').slice(0, 3);\nconst lecture_id = 'L-' + $now.setZone('Africa/Cairo').toFormat('yyMMdd') + '-' + letters;\nconst questions = kept.map((q, i) => ({ question_id: lecture_id + '-Q' + String(i + 1).padStart(2, '0'), lecture_id, ...q }));\nconst summary = (ai.summary || []).map(clean).filter(Boolean).slice(0, 8);\nconst terms = (ai.terms || []).filter(t => t && t.term && t.definition).slice(0, 10);\nconst doc_text = [\n  title, '', 'SUMMARY', ...summary.map(s => '• ' + s), '', 'KEY TERMS', ...terms.map(t => '• ' + clean(t.term) + ' — ' + clean(t.definition)), '',\n  'PRACTICE QUESTIONS', '',\n  ...questions.flatMap((q, i) => [(i + 1) + '. ' + q.question, '   A) ' + q.option_a, '   B) ' + q.option_b, '   C) ' + q.option_c, '   D) ' + q.option_d, '']),\n  'ANSWER KEY', ...questions.map((q, i) => (i + 1) + '. ' + q.answer + ' — ' + q.explanation)\n].join('\\n');\nreturn [{ json: { lecture_id, title, summary_text: summary.join(' • '), doc_text, questions, kept: kept.length, dropped: dropped.length, file_id: src.file_id, file_name: src.file_name } }];\n"
+      },
+      "id": "a43703b5-a666-4e8d-9519-1f942fce8192",
+      "name": "Check Questions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "title": "={{ 'Study Pack · ' + $json.title }}",
+        "folderId": "default"
+      },
+      "id": "048e7759-37b0-46f8-99a9-7952b09b0fd3",
+      "name": "Create Study Pack",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1610,
+        0
+      ],
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Docs"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "={{ $json.id || $json.documentId }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "={{ $('Check Questions').first().json.doc_text }}"
+            }
+          ]
+        }
+      },
+      "id": "cf4d6869-e7a3-44ac-8908-03f383b08e3b",
+      "name": "Write Study Pack",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        0
+      ],
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Docs"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst c = $('Check Questions').first().json;\nconst d = $('Create Study Pack').first().json;\nconst docId = d.id || d.documentId;\nreturn [{ json: {\n  lecture_id: c.lecture_id, title: c.title, drive_file_id: c.file_id, file_name: c.file_name,\n  summary: c.summary_text, pack_url: 'https://docs.google.com/document/d/' + docId + '/edit',\n  questions_kept: c.kept, status: 'ready', created_at: $now.setZone('Africa/Cairo').toFormat('yyyy-MM-dd HH:mm')\n} }];\n"
+      },
+      "id": "4f900c6e-4a81-4283-9568-b3ada1cb1696",
+      "name": "Lecture Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2070,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Lectures",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": []
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "useAppend": true
+        }
+      },
+      "id": "54f0d5b2-e58f-4ea1-a3da-e39e5f5ceb7d",
+      "name": "Save Lecture",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2300,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst c = $('Check Questions').first().json;\nreturn c.questions.map(q => ({ json: {\n  question_id: q.question_id, lecture_id: q.lecture_id, topic: q.topic, question: q.question,\n  option_a: q.option_a, option_b: q.option_b, option_c: q.option_c, option_d: q.option_d,\n  answer: q.answer, explanation: q.explanation\n} }));\n"
+      },
+      "id": "194a5bcf-f237-4b56-93ab-7da73dc4d6c2",
+      "name": "Question Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Questions",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": []
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "useAppend": true
+        }
+      },
+      "id": "577c9647-80ad-4945-b5ad-458133d8dfd3",
+      "name": "Save Questions",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        230,
+        170
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Students",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "a4eb5ddc-dbc7-45ed-b344-c6edbd60c22a",
+      "name": "Read Students",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        170
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// One card per active student per question. Everything starts in Box 1, due tomorrow.\nconst c = $('Check Questions').first().json;\nconst students = $('Read Students').all().map(i => i.json)\n  .filter(s => s.student_id && /^(yes|true|1|y)$/i.test(String(s.active).trim()));\nif (!students.length) throw new Error('No active students in the Students tab, so no cards were created for ' + c.title);\nconst tomorrow = $now.setZone('Africa/Cairo').plus({ days: 1 }).toFormat('yyyy-MM-dd');\nconst now = $now.setZone('Africa/Cairo').toFormat('yyyy-MM-dd HH:mm');\nconst out = [];\nfor (const s of students) for (const q of c.questions) {\n  out.push({ json: { card_id: s.student_id + '|' + q.question_id, student_id: String(s.student_id), question_id: q.question_id, box: 1, next_review: tomorrow, times_right: 0, times_wrong: 0, last_result: '', updated_at: now } });\n}\nreturn out;\n"
+      },
+      "id": "e851ca67-422b-4371-8524-94fde60f5710",
+      "name": "Card Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        690,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Cards",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "card_id"
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "81183398-576d-49c7-9dac-db5febac992e",
+      "name": "Save Cards",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        920,
+        170
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Settings",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "2682f372-f8fa-4980-af1e-65a9779ae125",
+      "name": "Read Settings",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1150,
+        170
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');\n\nconst c = $('Check Questions').first().json;\nconst l = $('Lecture Row').first().json;\nconst st = Object.fromEntries($('Read Settings').all().map(i => i.json).filter(r => r.key).map(r => [String(r.key).trim(), String(r.value).trim()]));\nif (!st.teacher_email) throw new Error('Settings tab has no teacher_email');\nconst html = `<div style=\"font-family:Arial,sans-serif;max-width:560px\">\n<h2 style=\"color:#2a2780\">📚 ${esc(c.title)}</h2>\n<p>Mozakra made a study pack and <b>${c.kept} checked questions</b>${c.dropped ? ' (' + c.dropped + ' weak ones were dropped)' : ''}. Students get them in their daily quizzes starting tomorrow at 7:00.</p>\n<p><a href=\"${esc(l.pack_url)}\" style=\"background:#f7c948;color:#1c1b3a;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:bold\">Open the study pack</a></p></div>`;\nreturn [{ json: { to: st.teacher_email, subject: '📚 Study pack ready: ' + c.title, html } }];\n"
+      },
+      "id": "6dabd557-b112-4f2c-a6e5-8e3012adddc9",
+      "name": "Teacher Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "981b2ae3-3710-4fdd-a435-40a7743a2ca4",
+      "name": "Email Teacher",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1610,
+        170
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Mozakra Gmail"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mozakra-upload",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "440e7bff-ebb3-412f-88bc-0a36282be56d",
+      "name": "Upload Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        510
+      ],
+      "webhookId": "37c1c7ae-e189-4d37-8641-186f4dec4958"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Only a real PDF, 3 MB at most.\nconst item = $input.first();\nconst bin = item.binary || {};\nconst key = Object.keys(bin)[0];\nif (!key) return [{ json: { ok: false, error: 'No file received' } }];\nconst b = bin[key];\nconst buf = await this.helpers.getBinaryDataBuffer(0, key);\nif (buf.slice(0, 4).toString() !== '%PDF') return [{ json: { ok: false, error: 'Only PDF files are accepted' } }];\nif (buf.length > 3 * 1024 * 1024) return [{ json: { ok: false, error: 'The file is bigger than 3 MB' } }];\nconst safe = String(b.fileName || 'lecture.pdf').replace(/[^\\w.\\- ]/g, '_');\nb.fileName = ('web-' + $now.setZone('Africa/Cairo').toFormat('yyMMdd-HHmmss') + '-' + safe).slice(0, 120);\nreturn [{ json: { ok: true, file_name: b.fileName }, binary: { data: b } }];\n"
+      },
+      "id": "a44e1135-cc2a-43c7-8d6f-2d6f01152aae",
+      "name": "Check Upload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        230,
+        510
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "67489a03-7fec-42ab-ad4e-175e17c2f424",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "15e17e73-6dc4-4b2c-bb4e-ee37ab28387d",
+      "name": "Upload OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        460,
+        510
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ $json.file_name }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "YOUR_LECTURES_FOLDER_ID",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "3e627d7a-995c-4745-b782-db8d93c1804e",
+      "name": "Save to Lectures Folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        690,
+        510
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Drive"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "jsCode": "\nreturn [{ json: { ok: true, file_name: $('Check Upload').first().json.file_name } }];\n"
+      },
+      "id": "62271203-2c29-463f-a5e6-02ca5ecfe397",
+      "name": "Upload Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        510
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "7a8dc7fb-a02f-43cf-ba89-eb1d92eb0a73",
+      "name": "Reply Upload OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1150,
+        510
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "fa7fee81-c1c8-477c-91e6-d029bdee2c90",
+      "name": "Reply Upload Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        690,
+        680
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "mozakra-latest",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "id": "1431ea2c-7d00-4379-92c7-68a9e6b15316",
+      "name": "Latest Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        1020
+      ],
+      "webhookId": "1cc3439f-9fd9-4cb6-b11e-7a2445273b9d"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Lectures",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "83fea7ad-cbcc-4c87-98a6-b6f0aa4dda17",
+      "name": "Read Lectures",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        230,
+        1020
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst rows = $('Read Lectures').all().map(i => i.json).filter(r => r.lecture_id);\nrows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));\nconst l = rows[0];\nreturn [{ json: { ok: true, online: true, lectures: rows.length,\n  latest: l ? { title: l.title, file_name: l.file_name, created_at: l.created_at, questions_kept: Number(l.questions_kept) || 0, summary: l.summary, pack_url: l.pack_url } : null } }];\n"
+      },
+      "id": "24a52e7b-7a3c-47fb-a18e-efc91cdf9f9f",
+      "name": "Latest Lecture",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        1020
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "1652e7af-097e-4236-ab32-5d526f97f55b",
+      "name": "Reply Latest",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        690,
+        1020
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                5
+              ],
+              "triggerAtHour": 16
+            }
+          ]
+        }
+      },
+      "id": "b24789c0-f896-4175-a1d0-db5744b2702a",
+      "name": "Every Friday 16:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        1360
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "adad9f34-0318-4014-9845-1d88f9dd3b2a",
+      "name": "Run Report Now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        1530
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Quizzes",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "b9b90900-8579-47e1-bb48-ad3501994501",
+      "name": "Report Quizzes",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        230,
+        1360
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Cards",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "fbce4482-de16-4322-8986-8fc8f661c654",
+      "name": "Report Cards",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        1360
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Students",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "1c8622fc-da7b-4d30-a0ae-6475e2cabf0c",
+      "name": "Report Students",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        690,
+        1360
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Questions",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "7148be6e-ef8e-4071-91f4-03f3ec3963ea",
+      "name": "Report Questions",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        920,
+        1360
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Settings",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "506d8404-669b-41fd-84c0-7dba754cc785",
+      "name": "Report Settings",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1150,
+        1360
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');\n\nconst TZ = 'Africa/Cairo';\nconst R = n => $(n).all().map(i => i.json);\nconst quizzes = R('Report Quizzes').filter(r => r.quiz_id);\nconst cards = R('Report Cards').filter(r => r.card_id);\nconst students = R('Report Students').filter(r => r.student_id);\nconst bank = Object.fromEntries(R('Report Questions').filter(r => r.question_id).map(r => [String(r.question_id), r]));\nconst st = Object.fromEntries(R('Report Settings').filter(r => r.key).map(r => [String(r.key).trim(), String(r.value).trim()]));\nif (!st.teacher_email) throw new Error('Settings tab has no teacher_email');\nconst now = $now.setZone(TZ);\nconst since = now.minus({ days: 7 }).toFormat('yyyy-MM-dd');\nconst week = quizzes.filter(q => String(q.created_at).slice(0, 10) >= since);\nconst count = q => { try { return JSON.parse(q.question_ids).length; } catch (e) { return 0; } };\nconst finished = week.filter(q => q.status === 'done').length;\nconst rowsS = students.map(s => {\n  const mine = week.filter(q => String(q.student_id) === String(s.student_id));\n  const done = mine.filter(q => q.status === 'done');\n  const got = done.reduce((a, q) => a + (Number(q.score) || 0), 0);\n  const tot = done.reduce((a, q) => a + count(q), 0);\n  const mc = cards.filter(c => String(c.student_id) === String(s.student_id));\n  const mastered = mc.filter(c => Number(c.box) >= 3).length;\n  return `<tr><td style=\"padding:6px 12px\">${esc(s.name)}</td><td style=\"padding:6px 12px\">${done.length} / ${mine.length}</td><td style=\"padding:6px 12px\">${tot ? Math.round(100 * got / tot) + '%' : '–'}</td><td style=\"padding:6px 12px\">${mastered} / ${mc.length}</td></tr>`;\n}).join('');\nconst topic = {}, qs = {};\nfor (const c of cards) {\n  const q = bank[String(c.question_id)]; if (!q) continue;\n  const w = Number(c.times_wrong) || 0, t = w + (Number(c.times_right) || 0);\n  const a = topic[q.topic] = topic[q.topic] || { w: 0, t: 0 }; a.w += w; a.t += t;\n  const b = qs[q.question_id] = qs[q.question_id] || { w: 0, t: 0, q: q.question }; b.w += w; b.t += t;\n}\nconst pct = o => Math.round(100 * o.w / o.t);\nconst weak = Object.entries(topic).filter(([, v]) => v.t >= 3 && v.w > 0).sort((a, b) => pct(b[1]) - pct(a[1])).slice(0, 3);\nconst hard = Object.values(qs).filter(v => v.t >= 2 && v.w > 0).sort((a, b) => pct(b) - pct(a)).slice(0, 3);\nconst html = `<div style=\"font-family:Arial,sans-serif;max-width:620px\">\n<h2 style=\"color:#2a2780\">📊 Mozakra weekly report${st.course_name ? ' · ' + esc(st.course_name) : ''}</h2>\n<p>${since} – ${now.toFormat('yyyy-MM-dd')} · ${finished} of ${week.length} quizzes finished</p>\n<table style=\"border-collapse:collapse\"><tr style=\"background:#eee\"><th style=\"padding:6px 12px;text-align:left\">Student</th><th style=\"padding:6px 12px\">Quizzes done</th><th style=\"padding:6px 12px\">Score</th><th style=\"padding:6px 12px\">Mastered cards</th></tr>${rowsS}</table>\n<h3>Weakest topics <span style=\"font-size:12px;color:#777\">(all answers so far)</span></h3>${weak.length ? '<ul>' + weak.map(([k, v]) => `<li>${esc(k)}: ${pct(v)}% wrong</li>`).join('') + '</ul>' : '<p>Not enough answers yet.</p>'}\n<h3>Hardest questions</h3>${hard.length ? '<ol>' + hard.map(v => `<li>${esc(v.q)} (${pct(v)}% wrong)</li>`).join('') + '</ol>' : '<p>Not enough answers yet.</p>'}</div>`;\nreturn [{ json: { to: st.teacher_email, subject: '📊 Mozakra weekly report · ' + now.toFormat('d LLL'), html } }];\n"
+      },
+      "id": "ae264b02-b826-4e11-ad03-957c732f6c74",
+      "name": "Build Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        1360
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "0d8be16e-d741-4866-84c3-68a9c5f1b97e",
+      "name": "Send Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1610,
+        1360
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Mozakra Gmail"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {},
+      "id": "51007c8b-38db-4411-a284-5249052792cf",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        1870
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst e = $json.execution || {}, wf = $json.workflow || {};\nreturn [{ json: {\n  time: $now.setZone('Africa/Cairo').toFormat('yyyy-MM-dd HH:mm'), workflow: wf.name || '',\n  node: e.lastNodeExecuted || $json.trigger?.node?.name || '',\n  message: String(e.error?.message || $json.trigger?.error?.message || 'Unknown error').slice(0, 400),\n  execution_url: e.url || ''\n} }];\n"
+      },
+      "id": "dcc12d1b-ba1a-402c-a025-9229bd8faea6",
+      "name": "Error Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        230,
+        1870
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Errors",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": []
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "useAppend": true
+        }
+      },
+      "id": "d86333e8-7890-43cc-b751-16351f885e4b",
+      "name": "Log Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        460,
+        1870
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Settings",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "895c2b8f-4e37-4975-8a08-5091b00978a6",
+      "name": "Error Settings",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        690,
+        1870
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Mozakra Sheets"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');\n\nconst e = $('Error Row').first().json;\nconst st = Object.fromEntries($('Error Settings').all().map(i => i.json).filter(r => r.key).map(r => [String(r.key).trim(), String(r.value).trim()]));\nif (!st.teacher_email) throw new Error('No teacher_email in Settings; error was: ' + e.message);\nconst html = `<div style=\"font-family:Arial,sans-serif\"><h3 style=\"color:#c0392b\">⚠️ Mozakra error</h3>\n<p><b>Workflow:</b> ${esc(e.workflow)}<br><b>Node:</b> ${esc(e.node)}<br><b>Message:</b> ${esc(e.message)}</p>\n${e.execution_url ? `<p><a href=\"${esc(e.execution_url)}\">Open the run in n8n</a></p>` : ''}</div>`;\nreturn [{ json: { to: st.teacher_email, subject: '⚠️ Mozakra error in ' + (e.workflow || 'a workflow'), html } }];\n"
+      },
+      "id": "f3d878c6-b612-4558-809f-1bef4902a9ac",
+      "name": "Error Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        1870
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "15c557a4-fb03-4e68-8cbf-5d553507b9ea",
+      "name": "Alert Teacher",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1150,
+        1870
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Mozakra Gmail"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    }
+  ],
+  "connections": {
+    "Drive Trigger": {
+      "main": [
+        [
+          {
+            "node": "Check File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check File": {
+      "main": [
+        [
+          {
+            "node": "Download PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download PDF": {
+      "main": [
+        [
+          {
+            "node": "Extract Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text": {
+      "main": [
+        [
+          {
+            "node": "Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini Study Pack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Study Pack": {
+      "main": [
+        [
+          {
+            "node": "Check Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Questions": {
+      "main": [
+        [
+          {
+            "node": "Create Study Pack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Study Pack": {
+      "main": [
+        [
+          {
+            "node": "Write Study Pack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Study Pack": {
+      "main": [
+        [
+          {
+            "node": "Lecture Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lecture Row": {
+      "main": [
+        [
+          {
+            "node": "Save Lecture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Lecture": {
+      "main": [
+        [
+          {
+            "node": "Question Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Question Rows": {
+      "main": [
+        [
+          {
+            "node": "Save Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Questions": {
+      "main": [
+        [
+          {
+            "node": "Read Students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Students": {
+      "main": [
+        [
+          {
+            "node": "Card Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Card Rows": {
+      "main": [
+        [
+          {
+            "node": "Save Cards",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Cards": {
+      "main": [
+        [
+          {
+            "node": "Read Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Settings": {
+      "main": [
+        [
+          {
+            "node": "Teacher Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Teacher Email": {
+      "main": [
+        [
+          {
+            "node": "Email Teacher",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Webhook": {
+      "main": [
+        [
+          {
+            "node": "Check Upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Upload": {
+      "main": [
+        [
+          {
+            "node": "Upload OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload OK?": {
+      "main": [
+        [
+          {
+            "node": "Save to Lectures Folder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply Upload Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Lectures Folder": {
+      "main": [
+        [
+          {
+            "node": "Upload Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Reply": {
+      "main": [
+        [
+          {
+            "node": "Reply Upload OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Latest Webhook": {
+      "main": [
+        [
+          {
+            "node": "Read Lectures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Lectures": {
+      "main": [
+        [
+          {
+            "node": "Latest Lecture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Latest Lecture": {
+      "main": [
+        [
+          {
+            "node": "Reply Latest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Friday 16:00": {
+      "main": [
+        [
+          {
+            "node": "Report Quizzes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report Quizzes": {
+      "main": [
+        [
+          {
+            "node": "Report Cards",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report Cards": {
+      "main": [
+        [
+          {
+            "node": "Report Students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report Students": {
+      "main": [
+        [
+          {
+            "node": "Report Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report Questions": {
+      "main": [
+        [
+          {
+            "node": "Report Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report Settings": {
+      "main": [
+        [
+          {
+            "node": "Build Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Report": {
+      "main": [
+        [
+          {
+            "node": "Send Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Report Now": {
+      "main": [
+        [
+          {
+            "node": "Report Quizzes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Error Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Row": {
+      "main": [
+        [
+          {
+            "node": "Log Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Error": {
+      "main": [
+        [
+          {
+            "node": "Error Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Settings": {
+      "main": [
+        [
+          {
+            "node": "Error Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Email": {
+      "main": [
+        [
+          {
+            "node": "Alert Teacher",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Cairo"
+  },
+  "pinData": {}
+}
